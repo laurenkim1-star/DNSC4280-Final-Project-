@@ -52,7 +52,9 @@ Data dictionary:
 | **p_dove, p_hawk, p_neutral** | Input feature (Random Forest only) | Continuous | Class probabilities (0 to 1, sum to 1) from a logistic-regression probe on the embeddings; out-of-fold on training data |
 
 * **Model 2**: Treasury yield reaction model (one row per FOMC statement)
-Data dictionary: 
+
+Data dictionary:
+
 | Name | Modeling Role | Measurement Level | Description |
 |---|---|---|---|
 | **date** | ID | Interval | Statement release date (2000 to 2026); used to order the time-series splits |
