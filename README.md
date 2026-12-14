@@ -14,8 +14,6 @@ Final project for DNSC 4280 \- Machine learning.
 
 * **Model version**: 1.0
 
-* **License**: Apache 2.0
-
 * **Model implementation code**: \[fomc\_sentiment\_treasury.ipynb\]
 
 * **License**: Apache 2.0 (code). The Trillion Dollar Words training data is licensed CC BY-NC 4.0, so the trained classifier is for non-commercial use only.
@@ -41,7 +39,7 @@ The project has two models, each with its own training table.
 | **text** | Input feature | Text | `sentence` after cleaning (quotes and dashes normalized, footnote markers removed, whitespace collapsed); the source for every feature below |
 | **year** | ID | Interval | Year of the source document (1996 to 2022); used for EDA only |
 | **index, orig\_index** | ID | Nominal | Row IDs from the labeled dataset; not used in modeling |
-| **TF-IDF n-grams** | Input feature (baselines only) | Continuous | Unigram \+ bigram TF-IDF weights (min\_df \= 2, max\_df \= 0.9, sublinear TF), about 10k sparse columns; used by the TF-IDF Logistic Regression and Random Forest |
+| **TF-IDF n-grams** | Input feature | Continuous | Unigram \+ bigram TF-IDF weights (min\_df \= 2, max\_df \= 0.9, sublinear TF), about 10k sparse columns; used by the TF-IDF Logistic Regression and Random Forest |
 | **emb\_0 ... emb\_{d-1}** | Input feature | Continuous | L2-normalized sentence embedding from `all-MiniLM-L6-v2` (384 dims) |
 | **hawk\_cues** | Input feature | Discrete | Count of hawkish cue phrases (e.g. inflation pressures, tightening, raise, restrictive, upside risks, robust, solid) |
 | **dove\_cues** | Input feature | Discrete | Count of dovish cue phrases (e.g. accommodative, easing, lower, cut, weak, slack, downside risks, subdued, patient) |
@@ -56,9 +54,9 @@ The project has two models, each with its own training table.
 | **net\_policy** | Input feature | Discrete | policy\_up − policy\_dn (negative \= easing lean) |
 | **n\_numbers** | Input feature | Discrete | Count of numeric mentions (optionally followed by "percent" or "%") |
 | **n\_words** | Input feature | Discrete | Sentence length in words |
-| **sim\_dove, sim\_hawk, sim\_neutral** | Input feature (Random Forest only) | Continuous | Cosine similarity (−1 to 1\) of the sentence embedding to the average dovish, hawkish and neutral embedding; computed out-of-fold (5-fold) on training data to avoid label leakage |
-| **sim\_hawk\_minus\_dove** | Input feature (Random Forest only) | Continuous | sim\_hawk − sim\_dove (positive \= closer to hawkish) |
-| **p\_dove, p\_hawk, p\_neutral** | Input feature (Random Forest only) | Continuous | Class probabilities (0 to 1, sum to 1\) from a logistic-regression probe on the embeddings; out-of-fold on training data |
+| **sim\_dove, sim\_hawk, sim\_neutral** | Input feature | Continuous | Cosine similarity (−1 to 1\) of the sentence embedding to the average dovish, hawkish and neutral embedding; computed out-of-fold (5-fold) on training data to avoid label leakage |
+| **sim\_hawk\_minus\_dove** | Input feature | Continuous | sim\_hawk − sim\_dove (positive \= closer to hawkish) |
+| **p\_dove, p\_hawk, p\_neutral** | Input feature | Continuous | Class probabilities (0 to 1, sum to 1\) from a logistic-regression probe on the embeddings; out-of-fold on training data |
 
 * **Model 2**: Treasury yield reaction model (one row per FOMC statement)
 
@@ -76,7 +74,7 @@ Data dictionary:
 | **rate\_move** | Input feature | Ordinal | Policy action announced in the statement: 1 \= hike, −1 \= cut, 0 \= no change |
 | **mom20\_y2\_bp, mom20\_y10\_bp** | Input feature | Continuous | 2Y / 10Y yield change (bp) over the \~20 trading days before the meeting |
 | **slope\_2s10s** | Input feature | Continuous | 10Y yield − 2Y yield (percentage points) the day before the release |
-| **fedfunds\_pre** | ID | Continuous | Effective fed funds rate (percent) the day before the release |
+| **fedfunds\_pre** | Input feature | Continuous | Effective fed funds rate (percent) the day before the release |
 
 ### **Sources of training data:**
 
@@ -108,9 +106,10 @@ Data dictionary:
 * **Model 1 (XGBoost)**: all embedding columns (emb\_) plus the 13 financial lexicon features (hawk\_cues through n\_words). The Random Forest variant also uses the 7 semantic features (sim\_, p\_\*).  
 * **Model 2:** hawk\_index, share\_hawk, share\_dove, d\_hawk\_index, rate\_move, mom20\_\*\_bp, slope\_2s10s, fedfunds\_pre. \*\*Column(s) used as target(s) in the final model: \*\*  
 * label (Model 1); target\_y2\_bp and target\_y10\_bp (Model 2\)  
-* **Type of model:** XGBoost Classifier (Model 1); XGBoost Regressor and Ridge Regression vs. a no-change baseline (Model 2\)  
-* **Software used to implement the model:** Python, xgboost, scikit-learn, pandas, sentence-transformers / spaCy  
-* **Version of the modeling software:** Tuned with RandomizedSearchCV (25 configurations, 3-fold stratified CV, macro-F1), balanced sample weights, and early stopping (50 rounds) on the validation split.
+* **Type of model:** XGBoost Classifier (Model 1), XGBoost Regressor vs. a no-change baseline (Model 2\)
+*  **Hyperparameter Tuning:** Tuned with RandomizedSearchCV (25 configurations, 3-fold stratified CV, macro-F1), balanced sample weights, and early stopping (50 rounds) on the validation split.
+* **Software used to implement the model:** Python, xgboost, scikit-learn, pandas, sentence-transformers / spaCy
+
 
 ### **Quantitative Analysis**
 
@@ -118,17 +117,16 @@ Data dictionary:
 
 | Model | Accuracy | Precision (macro) | Recall (macro) | Macro-F1 | Train time (s) | Inference (ms / 1k sentences) | Model size (MB) |
 | :---- | :---- | :---- | :---- | :---- | :---- | :---- | :---- |
-| FOMC-RoBERTa (replication, roberta-large) | 0.726 | 0.707 | 0.709 | 0.708 | n/a (inference only) | 37,512\* | 1,421 |
-| Logistic Regression (word+character TF-IDF, tuned) | 0.639 | 0.618 |  |  |  |  |  |
-| **XGBoost (emb+fin, tuned)** | 0.635 | 0.611 | 0.616 | 0.613 | 4.4 | 3.3 | 2.04 |
-| RandomForest (emb+fin+semantic, tuned) | 0.639 | 0.612 | 0.614 | 0.612 | 2.9 | 73.1 | 6.51 |
-| FinBERT (fine-tuned, 6 epochs) | 0.631 | 0.603 | 0.599 | 0.598 | 591.4 | 13,087 | 438 |
-| LogReg (emb+fin) | 0.589 | 0.563 | 0.565 | 0.563 | 0.07 | 1.4 | 0.02 |
-| LogReg (TF-IDF) | 0.579 | 0.555 | 0.555 | 0.555 | 0.11 | 0.6 | 0.21 |
-| RandomForest (TF-IDF) | 0.593 | 0.672 | 0.480 | 0.484 | 2.5 | 78.7 | 51.7 |
-| RandomForest (emb+fin) | 0.579 | 0.652 | 0.459 | 0.455 | 2.8 | 79.7 | 24.9 |
+| FOMC-RoBERTa (replication, roberta-large) | 0.726 | 0.707 | 0.709 | 0.708 | n/a (inference only) | 40,318.984 | 1,421.451 |
+| Logistic Regression (word+character TF-IDF, tuned) | 0.639 | 0.618 | 0.624 | 0.620 | 1.168 | 136.637 | 1.381 |
+| **XGBoost (emb+fin, tuned)** | 0.635 | 0.611 | 0.616 | 0.612 | 4.682 | 3.407 | 2.04 |
+| RandomForest (emb+fin+semantic, tuned) | 0.639 | 0.612 | 0.614 | 0.612 | 2.8 | 73.281 | 6.51 |
+| FinBERT (fine-tuned, 6 epochs) | 0.631 | 0.603 | 0.604 | 0.604 | 638.616 | 13,914.452 | 437.938 |
+| LogReg (emb+fin) | 0.589 | 0.563 | 0.565 | 0.563 | 0.052 | 1.74 | 0.02 |
+| LogReg (TF-IDF) | 0.579 | 0.555 | 0.555 | 0.555 | 0.19 | 0.859 | 0.207 |
+| RandomForest (TF-IDF) | 0.593 | 0.672 | 0.480 | 0.484 | 2.636 | 83.464 | 51.697 |
+| RandomForest (emb+fin) | 0.579 | 0.652 | 0.459 | 0.455 | 2.762 | 75.979 | 24.908 |
 
-&nbsp;
 
 | XGBoost CV Macro-F1 | XGBoost Test Macro-F1 |
 | :---- | :---- |
@@ -146,44 +144,43 @@ Data dictionary:
 
 | Target | Model | RMSE (bp) | MAE (bp) | Directional Accuracy |
 | :---- | :---- | :---- | :---- | :---- |
-| 2-year | Zero-change forecast | 9.28 | 6.47 | n/a |
-| 2-year | XGBoost | 10.16 | 7.40 | 0.459 |
-| 10-year | Zero-change forecast&nbsp; | 10.44 | 7.92 | n/a |
-| 10-year | XGBoost | 11.44 | 8.52 | 0.551 |
+| 2-year | Zero-change forecast | 9.278 | 6.465 | n/a |
+| 2-year | XGBoost | 10.149 | 7.394 | 0.465 |
+| 10-year | Zero-change forecast&nbsp; | 10.442 | 7.919 | n/a |
+| 10-year | XGBoost | 11.456 | 8.535 | 0.546 |
 
 Interpretation:
 
-* FOMC-RoBERTa is the most accurate model (macro-F1: 0.708)  
-* XGBoost (0.613) ties the tuned Random Forest (0.612) as the best classical model, and exceeds performance with the FinBERT model (0.598)  
-* Neutral is the easiest class to classify (F1: 0.71), hashish is the most difficult (F1: 0.55)  
-* On the market task, both models failed to beat the no-change baseline on RMSE or mAE. Directional accuracy is below 50% for the 2-year yield, and roughly 55% for the 10-year yield.
+* FOMC-RoBERTa achieved the highest overall classification performance (macro-F1: 0.708)  
+* Tuned Logistic Regression achieved the highest observed macro-F1 among classical models (0.602), followed by XGBoost (0.613) and tuned Random Forest (0.612)
+* For XGBoost, neutral is the easiest class to classify (F1: 0.71), hawkish is the most difficult (F1: 0.55)  
+* On the market prediction task, XGBoost failed to perform better than the no-change baseline in RMSE or MAE for both Treasury maturities. Directional accuracy was slightly higher for the 10-year yields (54.6%)
 
 ### **XGBoost vs. Transformer Models (FinBERT, FOMC-RoBERTa)**
 
-* FOMC-RoBERTa is the clear winner  
-  * Achieved macro-F1 of 0.708, matching the published score of 0.71 on the test split  
-* XGBoost is the best classical model, tied with Random Forest  
-  * XGBoost scored 0.613, with Random Forest scoring 0.612. XGBoost obtains this score without the additional semantic features that Random Forest uses, using only embeddings and financial features.&nbsp;
+* XGBoost (0.613) achieved comparable performance with relatively lower computational requirements. The RoBERTa model achieved a macro-F1 of (0.708), while the FinBERT model achieved (0.604).
 
 **Computational comparison:**
 
 * Model size  
   * XGBoost is 2.04 MB, about 215 times smaller than FinBERT (438 MB) and 700 times smaller than FOMC-RoBERTa (1,421 MB). Counting the MiniLM encoder it needs (about 91 MB), XGBoost is still about 5 times smaller than FinBERT and 15 times smaller than FOMC-RoBERTa.  
 * Training time  
-  * XGBoost took 4.4 s to fit plus 280 s to tune (25 configurations × 3 folds), about 284 s in total on a CPU. FinBERT took 591 s on a GPU for 6 epochs. The full XGBoost pipeline takes about half as long without using a GPU  
+  * XGBoost took 4.682 s to fit plus 277 s to tune (25 configurations × 3 folds), about 284 s in total on a CPU. FinBERT took 638.616 s on a GPU for 6 epochs. The full XGBoost pipeline takes about half as long without using a GPU  
 * Interpretability  
-  * XGBoost feature importance shows which features matter. Transformer decisions are harder to explain.
+  * XGBoost feature importance shows which features influence the model. Transformers are harder to explain.
 
 **Caveats for this comparison:**
 
 * Unequal hardware  
   * The transformers ran on an Apple GPU and the classical models on a CPU. FOMC-RoBERTa's time includes model loading, and XGBoost's inference time excludes embedding.  
 * Single split  
-  * All numbers use one train/test split. Differences under about 2 points (XGBoost vs. Random Forest vs. FinBERT) should not be treated as real.
+  * Small differences in macro-F1 should be interpreted cautiously because all classification models were evaluated on a single held-out test set and statistical significance was not calculated.
 
 **Conclusion:**
 
-* XGBoost does **not** match FOMC-RoBERTa (9.5 points lower macro-F1), but it **roughly matches** a fine-tuned FinBERT and ties the best Random Forest, while being about 215 times smaller than FinBERT and needing no GPU.  
-* For building the hawkishness index in Model 2, a CPU model like XGBoost is a reasonable choice. For reading a single new statement as accurately as possible, FOMC-RoBERTa is the better choice. XGBoost offered a compact way to classify Fed tone, while yield model needed more evidence to show more predictive power.&nbsp;
+* XGBoost does **not** match FOMC-RoBERTa, but it **roughly matches** a fine-tuned FinBERT and ties the best Random Forest, while being much smaller than FinBERT and needing no GPU.  
+* For building the hawkishness index in Model 2, a CPU model like XGBoost is a reasonable choice. For reading a single new statement as accurately as possible, FOMC-RoBERTa is the better choice. XGBoost produced a model to classify Fed tone compactly, while the yield model needed more evidence to show more predictive power.
+* Overall, the project showed the potential of computationally efficient ML models for sentiment classification, while showing the difficulty of translating sentiment classifications into reliable market predictions.
+* We thought this project was a great way to incorporate the trade-offs in the various models we have learned throughout this semester. From more basic Logistic Regression and Ensemble models to larger transformer models, it was a great way to visualize how complexity changes interpretability and allowed us to begin to grasp the complexity that goes into transformer models, and thus, LLM's.
 
 
